@@ -1,1 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>تطبيق دردشة ومكالمة فيديو</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    video { width: 45%; margin: 10px; }
+    input[type="file"] { display: block; margin-top: 10px; }
+    textarea { width: 100%; height: 100px; }
+    button { width: 100%; padding: 10px; margin-top: 10px; }
+    #chat { max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; }
+  </style>
+</head>
+<body>
 
+<h1>تطبيق دردشة ومكالمة فيديو</h1>
+
+<!-- فيديو مكالمة -->
+<div>
+  <video id="localVideo" autoplay muted></video>
+  <video id="remoteVideo" autoplay></video>
+</div>
+
+<!-- عرض الرسائل -->
+<div id="chat"></div>
+
+<!-- الدردشة -->
+<textarea id="message" placeholder="أكتب رسالتك هنا..."></textarea>
+<button id="sendMessage">أرسل</button>
+
+<!-- إرسال ملفات -->
+<input type="file" id="fileInput" />
+<button id="sendFile">أرسل ملف</button>
+
+<!-- مكالمة فيديو -->
+<button id="startCall">ابدأ مكالمة فيديو</button>
+<button id="endCall">إنهاء المكالمة</button>
+
+<script>
+  let localStream, pc, dc;
+
+  // الحصول على الوسائط (كاميرا ومايك)
+  async function startMedia() {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    document.getElementById('localVideo').srcObject = localStream;
+  }
+
+  // إنشاء مكالمة الفيديو
+  async function startCall() {
+    pc = new RTCPeerConnection();
+    localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    
+    pc.ontrack = event => {
+      document.getElementById('remoteVideo').srcObject = event.streams[0];
+    };
+
+    pc.ondatachannel = event => {
+      dc = event.channel;
+      dc.onmessage = (e) => appendChat("الآخر: " + e.data);
+    };
+
+    dc = pc.createDataChannel("chat");
+    dc.onopen = () => console.log('Data channel open');
+    
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    const offerData = JSON.stringify(offer);
+    console.log('Offer:', offerData);
+  }
+
+  // الرد على المكالمة
+  async function answerCall() {
+    const offer = JSON.parse(prompt("أدخل العرض هنا"));
+    await pc.setRemoteDescription(new RTCSessionDescription(offer));
+    
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    console.log('Answer:', answer);
+  }
+
+  // إرسال الرسائل
+  document.getElementById('sendMessage').onclick = () => {
+    const message = document.getElementById('message').value;
+    dc.send(message);
+    appendChat("أنت: " + message);
+    document.getElementById('message').value = '';
+  };
+
+  // إرسال الملفات
+  document.getElementById('sendFile').onclick = () => {
+    const file = document.getElementById('fileInput').files[0];
+    if (file) {
+      dc.send(file);
+      appendChat("أنت: أرسلت ملف " + file.name);
+    }
+  };
+
+  // إظهار الرسائل في الدردشة
+  function appendChat(text) {
+    const chatDiv = document.getElementById('chat');
+    chatDiv.innerHTML += text + '<br>';
+    chatDiv.scrollTop = chatDiv.scrollHeight;
+  }
+
+  // بدء المكالمة
+  document.getElementById('startCall').onclick = startCall;
+
+  // إنهاء المكالمة
+  document.getElementById('endCall').onclick = () => {
+    pc.close();
+    appendChat("تم إنهاء المكالمة.");
+  };
+
+  // بدء الوسائط
+  startMedia();
+</script>
+
+</body>
+</html>
